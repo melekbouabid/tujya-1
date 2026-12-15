@@ -56,6 +56,8 @@ files = [
     "src/rag/metadata.py",
     "src/rag/chunking.py",
     "tests/support/sources_fixtures.py",
+    # The Prefect flows (docs/orchestration.md).
+    "src/orchestration",
 ]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
