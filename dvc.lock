@@ -315,8 +315,8 @@ stages:
       nfiles: 51
     - path: src/data/spark/log_stats.py
       hash: md5
-      md5: 3f01821b5c7e60e53bba8d5f715f7403
-      size: 10210
+      md5: 2aea8c2f8472f06fd879ab75554ce02b
+      size: 10211
     outs:
     - path: data/processed/c3pi/bigdata/stats.json
       hash: md5
