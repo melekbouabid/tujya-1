@@ -849,12 +849,17 @@ const fr: Messages = {
       lead: "Les services de la plateforme, chacun dans un nouvel onglet. Ils ne répondent que sur cette machine.",
       open: "Ouvrir",
       sparkProfile: "Seulement avec --profile spark",
+      registryNote: "Pas de page web : la liste des images, en JSON",
       items: {
         mlflow: { name: "MLflow", role: "Expériences, Model Registry et Prompt Registry." },
         qdrant: { name: "Qdrant", role: "Index vectoriel du RAG : chunks, métadonnées et vecteurs." },
         adminer: { name: "Adminer / PostgreSQL", role: "Tables de l'application et de MLflow dans le navigateur." },
         swagger: { name: "Swagger", role: "Documentation interactive de l'API." },
         spark: { name: "Spark UI", role: "Master du cluster Spark des jobs PySpark." },
+        prefect: { name: "Prefect", role: "Exécutions des flux de données, de dérive et de réentraînement." },
+        grafana: { name: "Grafana", role: "Tableau de bord Tujya : trafic, latence, modèles et dérive." },
+        prometheus: { name: "Prometheus", role: "Métriques de l'API et alertes (dérive, API arrêtée)." },
+        registry: { name: "Registre Docker", role: "Images versionnées du backend et du frontend, pour un retour arrière." },
       },
       login: {
         title: "Connexion à Adminer",

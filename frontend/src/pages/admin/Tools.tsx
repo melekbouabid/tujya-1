@@ -10,6 +10,10 @@ const ICONS: Record<ToolId, IconName> = {
   adminer: "grid",
   swagger: "book",
   spark: "spark",
+  prefect: "clock",
+  grafana: "chart",
+  prometheus: "activity",
+  registry: "download",
 };
 
 interface ViewProps {
@@ -39,6 +43,7 @@ export function ToolsSectionView({ role, hostname, t }: ViewProps) {
             </div>
             <p className="muted">{s.items[tool.id].role}</p>
             {tool.id === "spark" && <p className="tool-note">{s.sparkProfile}</p>}
+            {tool.id === "registry" && <p className="tool-note">{s.registryNote}</p>}
             <a className="btn btn-primary tool-open" href={tool.url} target="_blank" rel="noopener noreferrer">
               {s.open}
               <span className="sr-only"> {s.items[tool.id].name}</span>
