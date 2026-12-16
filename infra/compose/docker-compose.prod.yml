@@ -15,9 +15,10 @@
 # On this machine it would reuse the volumes of COMPOSE_PROJECT_NAME; a production host has
 # its own. Validated here with `docker compose ... config` only (docs/delivery.md).
 
+# `build: !reset null` is written on each service, not in this anchor: a tag that comes
+# through a `<<:` merge is not applied by every Compose version.
 x-registry-backend: &registry-backend
   image: ${TUJYA_REGISTRY:-localhost:5001}/tujya-backend:${TUJYA_VERSION:?set TUJYA_VERSION to the image tag to run (docs/delivery.md)}
-  build: !reset null
   pull_policy: missing
 
 x-prod-env: &prod-env
@@ -29,14 +30,17 @@ x-prod-env: &prod-env
 services:
   pharma-init:
     <<: *registry-backend
+    build: !reset null
     environment: *prod-env
 
   rag-init:
     <<: *registry-backend
+    build: !reset null
     environment: *prod-env
 
   backend:
     <<: *registry-backend
+    build: !reset null
     environment: *prod-env
     restart: always
 

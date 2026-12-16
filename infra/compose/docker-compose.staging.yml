@@ -15,9 +15,10 @@
 # own (dvc pull, registry publish, RAG index first: README.md). Validated here with
 # `docker compose ... config` only, never started next to the running stack (docs/delivery.md).
 
+# `build: !reset null` is written on each service, not in this anchor: a tag that comes
+# through a `<<:` merge is not applied by every Compose version.
 x-registry-backend: &registry-backend
   image: ${TUJYA_REGISTRY:-localhost:5001}/tujya-backend:${TUJYA_VERSION:?set TUJYA_VERSION to the image tag to run (docs/delivery.md)}
-  build: !reset null
   pull_policy: missing
 
 x-json-logs: &json-logs
@@ -28,14 +29,17 @@ x-json-logs: &json-logs
 services:
   pharma-init:
     <<: *registry-backend
+    build: !reset null
     environment: *json-logs
 
   rag-init:
     <<: *registry-backend
+    build: !reset null
     environment: *json-logs
 
   backend:
     <<: *registry-backend
+    build: !reset null
     environment: *json-logs
     restart: always
 
