@@ -31,6 +31,7 @@ from app.inference import (
     decode_image,
 )
 from app.medicines import DISCLAIMER
+from app.metrics import Metrics, metrics_of
 from app.schemas import (
     ClassScore,
     GpuStatus,
@@ -203,9 +204,14 @@ async def read_image(image: UploadFile, settings: Settings) -> bytes:
 
 
 def _scan(
-    scanner: PillScanner, data: bytes, settings: Settings, drift: DriftMonitor | None = None
+    scanner: PillScanner,
+    data: bytes,
+    settings: Settings,
+    drift: DriftMonitor | None = None,
+    metrics: Metrics | None = None,
+    route: str = "/predict",
 ) -> tuple[np.ndarray, ScanOutput]:
-    """Blocking part (decoding, ONNX Runtime, drift statistics), run in the thread pool."""
+    """Blocking part (decoding, ONNX Runtime, drift statistics, metrics), in the thread pool."""
     try:
         picture = decode_image(data, max_pixels=settings.scan_max_pixels)
     except InvalidImage as exc:
@@ -213,16 +219,20 @@ def _scan(
     output = scanner.scan(picture)
     if drift is not None:
         drift.record_scan(picture, output)
+    if metrics is not None:  # timings, confidences and counts, never the classes
+        metrics.record_scan(route, output, confirm_threshold=settings.scan_confirm_threshold)
     return picture, output
 
 
 async def predict_upload(
-    image: UploadFile, request: Request, settings: Settings
+    image: UploadFile, request: Request, settings: Settings, route: str = "/predict"
 ) -> tuple[np.ndarray, ScanOutput, PillScanner]:
     data = await read_image(image, settings)
     scanner = await run_in_threadpool(loaded_scanner, request)
     drift: DriftMonitor | None = getattr(request.app.state, "drift", None)
-    picture, output = await run_in_threadpool(_scan, scanner, data, settings, drift)
+    picture, output = await run_in_threadpool(
+        _scan, scanner, data, settings, drift, metrics_of(request), route
+    )
     return picture, output, scanner
 
 
@@ -350,7 +360,7 @@ async def predict_visualize(
     `X-Server-Ms` (whole request); the JSON of the same prediction is POST /predict.
     """
     started = time.perf_counter()
-    picture, output, _ = await predict_upload(image, request, settings)
+    picture, output, _ = await predict_upload(image, request, settings, "/predict/visualize")
 
     def render() -> bytes:
         canvas = annotate(picture, output)
