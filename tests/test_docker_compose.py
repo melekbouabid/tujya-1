@@ -44,6 +44,10 @@ TOOL_PORT_VARS = {
     "qdrant": "QDRANT_PORT",
     "adminer": "ADMINER_PORT",
     "spark": "SPARK_UI_PORT",
+    "prefect": "PREFECT_PORT",
+    "grafana": "GRAFANA_PORT",
+    "prometheus": "PROMETHEUS_PORT",
+    "registry": "REGISTRY_PORT",
 }
 
 

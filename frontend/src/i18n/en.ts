@@ -849,12 +849,17 @@ const en = {
       lead: "The services of the stack, each in a new tab. They only answer on this machine.",
       open: "Open",
       sparkProfile: "Only with --profile spark",
+      registryNote: "No web page: the list of images, in JSON",
       items: {
         mlflow: { name: "MLflow", role: "Experiments, Model Registry and Prompt Registry." },
         qdrant: { name: "Qdrant", role: "Vector index of the RAG: chunks, payload and vectors." },
         adminer: { name: "Adminer / PostgreSQL", role: "App tables and MLflow tables in the browser." },
         swagger: { name: "Swagger", role: "Interactive documentation of the API." },
         spark: { name: "Spark UI", role: "Master of the Spark cluster for the PySpark jobs." },
+        prefect: { name: "Prefect", role: "Runs of the data, drift and retraining flows." },
+        grafana: { name: "Grafana", role: "Tujya dashboard: traffic, latency, models and drift." },
+        prometheus: { name: "Prometheus", role: "Metrics of the API and the alerts (drift, API down)." },
+        registry: { name: "Docker registry", role: "Versioned backend and frontend images, for a rollback." },
       } as Record<string, { name: string; role: string }>,
       login: {
         title: "Adminer sign-in",

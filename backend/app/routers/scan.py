@@ -26,6 +26,7 @@ from app.inference import (
     decode_image,
 )
 from app.medicines import DISCLAIMER, PharmaUnavailable, pill_infos, sources
+from app.metrics import Metrics, metrics_of
 from app.models import Action
 from app.pharma import Ingredient
 from app.schemas import (
@@ -112,6 +113,7 @@ def _run(
     db: Session,
     boxes: BoxReader | None = None,
     drift: DriftMonitor | None = None,
+    metrics: Metrics | None = None,
 ) -> ScanResult:
     """Blocking part (decode, ONNX Runtime, OCR, database), run in the thread pool."""
     try:
@@ -138,6 +140,15 @@ def _run(
         match,
         KindThresholds(settings.scan_pill_min_confidence, settings.box_text_chars),
     )
+    if metrics is not None:  # timings, confidences and counts, never the classes (app/metrics.py)
+        metrics.record_scan(
+            "/api/scan",
+            output,
+            confirm_threshold=settings.scan_confirm_threshold,
+            confirmation_applies=kind == "pill",
+            refused=kind == "unknown",
+            ocr_ms=ocr.ocr_ms if ocr is not None else None,
+        )
     pills = []
     for detection in output.detections if kind == "pill" else []:
         candidates = []
@@ -235,7 +246,9 @@ async def scan(
         )
     scanner = await run_in_threadpool(get_scanner, request)
     drift = getattr(request.app.state, "drift", None)
-    result = await run_in_threadpool(_run, scanner, data, settings, db, get_boxes(request), drift)
+    result = await run_in_threadpool(
+        _run, scanner, data, settings, db, get_boxes(request), drift, metrics_of(request)
+    )
     result.timings.server_ms = round((time.perf_counter() - started) * 1000, 1)
     # What kind of photo and how many pills, never the photo or the pills (app/activity.py).
     await record(request, user.id, Action.SCAN, kind=result.kind, pills=len(result.pills))

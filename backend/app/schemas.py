@@ -537,6 +537,9 @@ class ModelMetadata(Strict):
     precision: str
     variant_of: int | None
     run_id: str | None
+    sha256: str | None = Field(
+        None, description="sha256 of the served ONNX file (models.json), to check a rollback"
+    )
     input_size: int = Field(description="Square input, pixels")
     metrics: dict[str, float] = Field(description="Validation and test scores, latency")
     classes: list[str] = Field(description="Output index -> class (C3PI folder / class_id)")

@@ -17,6 +17,10 @@ const EXPECTED = [
   `http://${HOST}:8081/`,
   `${new URL(BASE).origin}/docs`,
   `http://${HOST}:8090/`,
+  `http://${HOST}:4200/`,
+  `http://${HOST}:3000/d/tujya`,
+  `http://${HOST}:9090/alerts`,
+  `http://${HOST}:5001/v2/_catalog`,
 ];
 
 function check(condition, message) {
@@ -57,8 +61,8 @@ const admin = await signIn(browser, ADMIN);
 const section = admin.page.getByRole("region", { name: "Tools" });
 await section.waitFor();
 const links = section.getByRole("link");
-check((await links.count()) === 5, "the section does not have five tool links");
-for (let i = 0; i < 5; i += 1) {
+check((await links.count()) === EXPECTED.length, `the section does not have ${EXPECTED.length} tool links`);
+for (let i = 0; i < EXPECTED.length; i += 1) {
   const link = links.nth(i);
   const href = await link.evaluate((a) => a.href);
   check(href === EXPECTED[i], `link ${i}: ${href} instead of ${EXPECTED[i]}`);

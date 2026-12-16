@@ -17,7 +17,9 @@ from fastapi.responses import StreamingResponse
 from app import reports
 from app.activity import record
 from app.deps import CurrentUser, get_current_user
+from app.logs import log
 from app.medicines import DISCLAIMER, PharmaUnavailable
+from app.metrics import metrics_of
 from app.models import Action
 from app.schemas import ChatIn, ChatResult, CitationOut, CitationRef, ToolCallOut
 from src.agent.graph import AgentState, TujyaAgent
@@ -77,6 +79,28 @@ def to_result(state: AgentState, model: str, started: float) -> ChatResult:
     )
 
 
+def observe(request: Request, result: ChatResult) -> ChatResult:
+    """Count the answer, and a safety refusal; never the question or the answer (app/metrics.py)."""
+    metrics = metrics_of(request)
+    refused = result.safety.get("action") == "refused"
+    if metrics is not None:
+        metrics.record_chat(
+            result.model, request.app.state.settings.llm_prompt_version, refused=refused
+        )
+    log.info(
+        "chat answer",
+        extra={
+            "event": "chat",
+            "model": result.model,
+            "prompt_version": request.app.state.settings.llm_prompt_version,
+            "total_ms": result.timings.get("total_ms"),
+            "citations": len(result.citations),
+            "refused": refused,
+        },
+    )
+    return result
+
+
 def sealed(result: ChatResult, key: bytes) -> ChatResult:
     """The result with its seal, so the user can add this exact answer to a report."""
     refs = [CitationRef(n=c.n, title=c.title, url=c.url) for c in result.citations]
@@ -121,13 +145,14 @@ async def chat(payload: ChatIn, request: Request, user: CurrentUser) -> Any:
             state = await agent.run(payload.question, payload.pills)
         except (EmbeddingError, PharmaUnavailable, ConnectionError, *STORE_ERRORS) as exc:
             raise unavailable(exc) from exc
-        return sealed(to_result(state, holder.model_name, started), key)
+        return sealed(observe(request, to_result(state, holder.model_name, started)), key)
 
     async def events() -> AsyncIterator[str]:
         try:
             async for event in agent.stream(payload.question, payload.pills):
                 if event["type"] == "final":
-                    result = sealed(to_result(event["state"], holder.model_name, started), key)
+                    result = to_result(event["state"], holder.model_name, started)
+                    result = sealed(observe(request, result), key)
                     yield _event("final", result.model_dump(mode="json"))
                 else:
                     yield _event(event["type"], event)

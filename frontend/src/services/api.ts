@@ -368,6 +368,7 @@ export interface ModelMetadata {
   metrics: Record<string, number>;
   classes: string[];
   num_classes: number;
+  sha256?: string | null;
 }
 
 export interface MetadataOut {

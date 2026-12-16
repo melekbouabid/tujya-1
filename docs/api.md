@@ -13,10 +13,16 @@ The model alone, without accounts or medicine tables:
 | Route | Returns | Errors |
 |---|---|---|
 | `GET /health` | `status` (`ok` / `degraded`), `model_loaded`, GPU and ONNX Runtime providers, API version, and for each loaded model: registered name, version, aliases, precision, run id, SHA-256 | none: always 200 (`degraded` with `detail` when the models are missing) |
-| `GET /model/metadata` | detector and classifier: name, architecture, Registry version and aliases, precision, run id, input size, validation and test metrics of the published version, classes | 503 models not loaded |
+| `GET /model/metadata` | detector and classifier: name, architecture, Registry version and aliases, precision, run id, SHA-256 of the served file, input size, validation and test metrics of the published version, classes | 503 models not loaded |
 | `POST /predict` (multipart field `image`) | `count`, `pills` (box in pixels and normalised, detection confidence, `top5` classes with probabilities), `timings`, model versions, disclaimer | 400, 413, 422, 503 |
 | `POST /predict/visualize` (multipart field `image`, `?max_side=1280`) | PNG with one box per pill, coloured by class; headers `X-Pill-Count`, `X-Inference-Ms`, `X-Server-Ms` | 400, 413, 422, 503 |
 | `GET /monitoring/drift` | drift of the scanned photos: status (`unavailable`, `insufficient`, `ok`, `warning`, `drift`) and, for each of the eight statistics, means, KS statistic, p-value, PSI | none: always 200 |
+| `GET /metrics` | Prometheus text format: requests per route and code, latency, process CPU / memory / open files, inference time, top-1 confidence, confirmations, refusals, chat answers, drift gauges; aggregate numbers only, never health data ([monitoring.md](monitoring.md#metrics-exposed)) | none: always 200 |
+
+Every answer carries an `X-Request-ID` header (the client's own when it sends a short, plain
+one), also on every JSON log line of the request ([monitoring.md](monitoring.md#structured-logs)).
+`/metrics` has no sign-in: it is only reachable on the private Docker network and on
+`127.0.0.1:8000`, and the web site (port 8080) does not forward it.
 
 ### Error codes
 
