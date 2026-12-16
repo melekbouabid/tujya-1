@@ -30,6 +30,10 @@ matplotlib>=3.9
 # Medicine box photos (src/data/medicine_boxes.py): anonymous Hugging Face download.
 # Below 2.0: fastembed (backend/requirements.txt) needs huggingface_hub<2.
 huggingface_hub>=1.33,<2
+# Orchestrator (src/orchestration, docs/orchestration.md): same version as the `prefect`
+# service of docker-compose.yml (client and server must agree). Its tests start a temporary
+# local Prefect server (prefect.testing), no network.
+prefect==3.9.8
 ruff>=0.5
 # The module guide's linters (.flake8, [tool.black] in pyproject.toml); black's stable
 # style only changes once a year, so the major version is pinned.

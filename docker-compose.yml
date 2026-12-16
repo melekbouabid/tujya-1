@@ -8,6 +8,7 @@
 #   http://localhost:6333/dashboard  Qdrant (RAG chunks, payload and vectors)
 #   http://localhost:8081        Adminer: PostgreSQL in the browser (server `postgres`)
 #   http://localhost:11434       Ollama (local LLM and embeddings, GPU if available)
+#   http://localhost:4200        Prefect UI: runs of the flows (docs/orchestration.md)
 #
 #   docker compose down          # keeps the volumes; `down -v` deletes them
 #
@@ -24,7 +25,7 @@
 #
 # Credentials are development defaults; override them in the shell or in a compose
 # `.env` file (POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, POSTGRES_PORT, MLFLOW_PORT,
-# ADMINER_PORT, BACKEND_IMAGE, FRONTEND_IMAGE). The project name (containers, volumes, image names) is
+# ADMINER_PORT, PREFECT_PORT, BACKEND_IMAGE, FRONTEND_IMAGE). The project name (containers, volumes, image names) is
 # COMPOSE_PROJECT_NAME (.env, see .env.example).
 
 services:
@@ -204,6 +205,32 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Orchestrator (docs/orchestration.md): Prefect server, its API and UI on
+  # http://localhost:4200. It only stores and shows the runs; the flows (src/orchestration) run
+  # on the host, where dvc and the data are: `python -m src.orchestration.serve` with
+  # PREFECT_API_URL=http://127.0.0.1:4200/api. Its own SQLite database lives in the `prefect`
+  # volume (PostgreSQL is left alone: its init scripts only run on an empty volume).
+  prefect:
+    image: prefecthq/prefect:3.9.8-python3.12
+    command: ["prefect", "server", "start", "--host", "0.0.0.0", "--port", "4200"]
+    environment:
+      # Address the browser uses to reach the API (the UI is served by the same process).
+      PREFECT_UI_API_URL: http://127.0.0.1:${PREFECT_PORT:-4200}/api
+      PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+      PREFECT_HOME: /root/.prefect
+    ports:
+      - "127.0.0.1:${PREFECT_PORT:-4200}:4200"
+    volumes:
+      - prefect:/root/.prefect
+    healthcheck:
+      # The image has Python but no curl: ask the API's health endpoint.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4200/api/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
   # Big Data: a Spark standalone cluster, one master and
   # one worker, for the PySpark jobs of src/data/spark (C3PI index, quality, split,
   # augmentation, RAG corpus). Not part of the app: it starts only with its profile,
@@ -251,3 +278,4 @@ volumes:
   ollama:
   qdrant:
   fastembed:
+  prefect:

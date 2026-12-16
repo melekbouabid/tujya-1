@@ -54,3 +54,35 @@ def test_admin_tools_ports_match_compose_defaults() -> None:
         default = re.search(rf"\$\{{{variable}:-(\d+)\}}", compose)
         assert default, variable
         assert re.search(rf"^\s*{tool}: {default.group(1)},$", tools, re.M), tool
+
+
+# --- Prefect (orchestrator, docs/orchestration.md) --------------------------------------------
+
+
+def test_prefect_image_pinned(services: dict) -> None:
+    name, _, tag = services["prefect"]["image"].partition(":")
+    assert name == "prefecthq/prefect"
+    assert re.fullmatch(r"3\.\d+\.\d+-python3\.\d+", tag), tag
+
+
+def test_prefect_port_bound_to_localhost(services: dict) -> None:
+    assert services["prefect"]["ports"] == ["127.0.0.1:${PREFECT_PORT:-4200}:4200"]
+
+
+def test_prefect_keeps_its_runs_in_a_named_volume(services: dict) -> None:
+    assert "prefect:/root/.prefect" in services["prefect"]["volumes"]
+    volumes = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))["volumes"]
+    assert "prefect" in volumes
+    # Its own SQLite database: the PostgreSQL service is not touched.
+    assert "prefect" not in str(services["postgres"])
+
+
+def test_prefect_has_a_healthcheck_and_restarts(services: dict) -> None:
+    service = services["prefect"]
+    assert "/api/health" in " ".join(service["healthcheck"]["test"])
+    assert service["restart"] == "unless-stopped"
+
+
+def test_prefect_port_documented_in_env_example() -> None:
+    example = (COMPOSE_FILE.parent / ".env.example").read_text(encoding="utf-8")
+    assert re.search(r"^# PREFECT_PORT=4200$", example, re.M)

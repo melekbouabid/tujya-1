@@ -82,11 +82,11 @@ repos:
         types: [python]
 
       - id: mypy
-        name: mypy (data pipeline and the module 2 corpus that runs on it)
-        entry: python -m mypy --config-file pyproject.toml src/data/sources src/rag/extractor.py src/rag/metadata.py src/rag/chunking.py tests/support/sources_fixtures.py
+        name: mypy (data pipeline, the module 2 corpus that runs on it, the Prefect flows)
+        entry: python -m mypy --config-file pyproject.toml src/data/sources src/rag/extractor.py src/rag/metadata.py src/rag/chunking.py tests/support/sources_fixtures.py src/orchestration
         language: system
         types: [python]
-        files: ^(src/data/sources/|src/rag/corpus\.py$|src/rag/chunking\.py$|tests/support/sources_fixtures\.py$)
+        files: ^(src/data/sources/|src/rag/corpus\.py$|src/rag/chunking\.py$|tests/support/sources_fixtures\.py$|src/orchestration/)
         pass_filenames: false
 
       - id: no-secrets-or-data
