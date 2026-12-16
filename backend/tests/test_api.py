@@ -109,6 +109,17 @@ def test_model_metadata(anonymous: TestClient, models: Path) -> None:
     assert "consultez un pharmacien" in body["disclaimer"]
 
 
+def test_model_metadata_gives_the_sha256_of_each_served_file(
+    anonymous: TestClient, models: Path
+) -> None:
+    """After a rollback (docs/delivery.md), /health and /model/metadata show the same file."""
+    body = anonymous.get("/model/metadata").json()
+    health = {m["task"]: m for m in anonymous.get("/health").json()["models"]}
+    for key, task in (("detector", "detect"), ("classifier", "classify")):
+        assert body[key]["sha256"] == MANIFEST[task].get("sha256") == health[task]["sha256"]
+        assert body[key]["version"] == health[task]["version"]
+
+
 def test_model_metadata_without_a_manifest(anonymous: TestClient, app: FastAPI) -> None:
     directory: Path = app.state.settings.models_dir
     write_models(directory, BOXES, NAMES)
