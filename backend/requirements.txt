@@ -12,6 +12,9 @@ opencv-python-headless>=4.10
 scipy>=1.13
 onnxruntime>=1.20
 python-multipart>=0.0.18
+# Monitoring (app/metrics.py, docs/monitoring.md): the official Prometheus client, pinned
+# (metric names of its process and GC collectors are part of the Grafana dashboard).
+prometheus-client==0.27.0
 # Medicine boxes (app/boxes.py): OCR in ONNX (PP-OCRv4 models included, headless
 # OpenCV like the rest of the API) and fuzzy matching of the words read.
 rapidocr==3.10.0
