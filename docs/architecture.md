@@ -23,6 +23,10 @@ flowchart LR
   data --> init2
   pf["prefect<br/>:4200<br/>runs, schedules (UI + API)"] -. "flows on the host:<br/>dvc repro, GET /monitoring/drift" .-> data
   pf -.-> be
+  prom["prometheus<br/>:9090<br/>metrics, alert rules"] -- "GET /metrics<br/>every 15 s" --> be
+  graf["grafana<br/>:3000<br/>dashboard Tujya"] --> prom
+  reg[("registry<br/>:5001<br/>app images by version")] -. "staging / prod pull" .-> be
+  reg -.-> fe
 ```
 
 | Service | Image | Host address | Role |
@@ -37,6 +41,9 @@ flowchart LR
 | `pharma-init` | backend image | none | reloads the medicine tables from `data/processed/pharma`, then exits |
 | `rag-init` | backend image | none | pulls the Ollama models and indexes the corpus in Qdrant, then exits |
 | `spark-master`, `spark-worker` | [infra/spark](../infra/spark/) | http://localhost:8090, :8091 (job UI :4040) | PySpark jobs, only with `--profile spark` |
+| `prometheus` | `prom/prometheus:v3.17.0` | http://localhost:9090 | scrapes the API's `/metrics` (and Qdrant, Grafana, the registry) every 15 s, evaluates the alerts `DataDriftDetected` and `BackendDown` ([monitoring.md](monitoring.md)) |
+| `grafana` | `grafana/grafana:13.4.0` | http://localhost:3000 | the provisioned "Tujya" dashboard, anonymous viewer ([monitoring.md](monitoring.md)) |
+| `registry` | `registry:2.8.3` | http://localhost:5001 | local Docker registry of the backend and frontend images, by Git version ([delivery.md](delivery.md)) |
 | `prefect` | `prefecthq/prefect:3.9.8-python3.12` | http://localhost:4200 | orchestrator: stores and shows the runs of the flows (SQLite in the `prefect` volume); the flows run on the host with `python -m src.orchestration.serve` ([orchestration.md](orchestration.md)) |
 
 Both databases in the browser:
@@ -46,8 +53,8 @@ Both databases in the browser:
   Database `tujya` (app tables) or `mlflow` (MLflow tracking).
 - Qdrant: http://localhost:6333/dashboard (the bare port only returns a JSON version string).
 
-The admin dashboard links to MLflow, Qdrant, Adminer, Swagger and the Spark UI (section
-*Tools*, admins only). Their ports are in [frontend/src/lib/tools.ts](../frontend/src/lib/tools.ts),
+The admin dashboard links to MLflow, Qdrant, Adminer, Swagger, the Spark UI, Prefect, Grafana,
+Prometheus and the registry (section *Tools*, admins only). Their ports are in [frontend/src/lib/tools.ts](../frontend/src/lib/tools.ts),
 which `tests/test_docker_compose.py` keeps equal to the defaults of `docker-compose.yml`;
 `node scripts/admin-tools-screenshots.mjs` (in `frontend/`) checks the links in a browser.
 
@@ -57,6 +64,18 @@ which `tests/test_docker_compose.py` keeps equal to the defaults of `docker-comp
 
 The project name (prefix of containers, volumes and images) comes from `COMPOSE_PROJECT_NAME`
 in `.env` ([.env.example](../.env.example)). `docker compose down` keeps the volumes.
+
+Environments: dev, staging and prod are overlays of this file
+([infra/compose/](../infra/compose/), [delivery.md](delivery.md#environments)); staging and
+prod pull the app images from the registry by their version tag.
+
+## Monitoring
+
+Two levels ([monitoring.md](monitoring.md)): the **model** (drift of the scanned photos, KS test
+and PSI per statistic: `GET /monitoring/drift`, the Monitoring page, the Prefect drift flow) and
+the **system** (Prometheus metrics of the API: traffic, latency, process resources, inference
+time, confidence; Grafana; alerts). Every request has a correlation id (`X-Request-ID`) found on
+each of its JSON log lines; no metric, label or log line holds health data.
 
 ## Flow of a photo
 
@@ -129,4 +148,5 @@ image does not contain PyTorch: it serves ONNX models only.
 [.github/workflows/ci-tests.yml](../.github/workflows/ci-tests.yml) runs ruff, black, flake8,
 mypy, ESLint and every test suite. [.github/workflows/docker-build.yml](../.github/workflows/docker-build.yml)
 builds the multi-stage images and smoke-tests them; nothing is published, the app runs only on
-the owner's PC.
+the owner's PC. A GitHub runner cannot reach the local registry: images are pushed to it from
+this machine with `python tools/push_images.py` ([delivery.md](delivery.md)).

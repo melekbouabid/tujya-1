@@ -81,6 +81,10 @@ keeps the volumes.
 | http://localhost:8081 | Adminer: PostgreSQL in the browser (login below) |
 | http://localhost:8090 | Spark master UI (`docker compose --profile spark up -d`) |
 | http://localhost:4200 | Prefect: runs of the flows, their retries and schedules ([docs/orchestration.md](docs/orchestration.md)) |
+| http://localhost:3000 | Grafana: the "Tujya" dashboard (traffic, latency, inference, confidence, drift), anonymous viewer ([docs/monitoring.md](docs/monitoring.md)) |
+| http://localhost:9090 | Prometheus: metrics and alerts (`DataDriftDetected`, `BackendDown`) at `/alerts` |
+| http://localhost:8000/metrics | metrics of the API in the Prometheus format (no sign-in, this machine only) |
+| http://localhost:5001 | local Docker registry of the app images (`/v2/_catalog`; [docs/delivery.md](docs/delivery.md)) |
 
 PostgreSQL login in Adminer: System `PostgreSQL`, Server `postgres`, Username `tujya`, Password: the value of `POSTGRES_PASSWORD` in `.env` (default `tujya`), Database `tujya` (app tables) or `mlflow` (MLflow tracking).
 
@@ -104,6 +108,8 @@ Demo accounts created on the first start: `user@gmail.com` / `user` and `admin@g
 | [Module 2: AI engineering](docs/module2/README.md) | corpus -> chunking -> Qdrant -> retrieval -> rewriting -> reranking -> RAG chain -> agent and MCP -> evaluation; [results](docs/module2/results.md) |
 | [Data](docs/data.md) | sources, licences, counts before / after, cleaning, split without leakage, PySpark |
 | [Orchestration](docs/orchestration.md) | Prefect flows on top of DVC: schedules, retries, timeouts, failure hook, resume, drift alert |
+| [Monitoring](docs/monitoring.md) | model drift (KS, PSI) and system metrics (Prometheus, Grafana), alerts, structured JSON logs |
+| [Delivery](docs/delivery.md) | local Docker registry, dev / staging / prod overlays, rollback of a model and of the application |
 | [Key decisions](docs/decisions.md) | the main choices and the evidence behind them |
 
 ## Tests and checks
@@ -112,7 +118,7 @@ Demo accounts created on the first start: `user@gmail.com` / `user` and `admin@g
 uv venv .venv -p 3.12 && uv pip install -p .venv -r requirements-dev.txt   # project venv
 python -m pytest                                # tests of src/ (tests/)
 cd backend && python -m pytest && cd ..         # API tests (backend/tests/)
-python -m pytest tools/tests                    # Git hooks
+python -m pytest tools/tests                    # Git hooks, image push script
 cd frontend && npm ci && npm ci --prefix eslint && npm test && npm run lint && npm run build && cd ..
 ruff check . && ruff format --check . && mypy
 dvc status                                      # data and pipeline up to date
@@ -134,6 +140,22 @@ python -m src.orchestration.serve                  # daily drift check, weekly D
 
 ![Runs of the flows in the Prefect UI](docs/screenshots/42-prefect-runs.jpg)
 
+## Monitoring and delivery
+
+The API exports Prometheus metrics (system and model, never health data) and JSON logs with a
+request id; Prometheus scrapes it every 15 s and alerts on data drift, Grafana shows the "Tujya"
+dashboard ([docs/monitoring.md](docs/monitoring.md)). Versioned images go to a local registry,
+and dev / staging / prod are overlays of the same compose file ([docs/delivery.md](docs/delivery.md)):
+
+```powershell
+docker compose up -d prometheus grafana registry  # http://localhost:9090, :3000, :5001
+python tools/push_images.py                       # images tagged with the Git version + latest
+$env:TUJYA_VERSION = "v6.3.0-monitoring"
+docker compose -f docker-compose.yml -f infra/compose/docker-compose.staging.yml config --quiet
+```
+
+![The Tujya dashboard in Grafana](docs/screenshots/46-grafana-dashboard.jpg)
+
 ## Repository layout
 
 ```text
@@ -151,8 +173,8 @@ tests/              tests of src/
 config/             class tables, splits, search spaces, RAG grid, brand table
 data/               DVC-tracked data (raw/, processed/, external/), never in git
 notebooks/          summary notebooks of both modules, Kaggle training notebooks
-infra/              MLflow, PostgreSQL, Ollama and Spark images and settings
-tools/              Git hooks and their tests
+infra/              MLflow, PostgreSQL, Ollama, Spark, Prometheus, Grafana; compose overlays
+tools/              Git hooks, image push script, their tests
 docs/               documentation (this README links every page)
 docker-compose.yml  the whole stack; dvc.yaml + params.yaml: the DVC pipeline
 ```
