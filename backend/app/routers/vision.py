@@ -221,7 +221,13 @@ def _scan(
     if drift is not None:
         drift.record_scan(picture, output)
     if metrics is not None:  # timings, confidences and counts, never the classes
-        metrics.record_scan(route, output, confirm_threshold=settings.scan_confirm_threshold)
+        # The course routes return the top-5 and ask nothing: no confirmation is counted.
+        metrics.record_scan(
+            route,
+            output,
+            confirm_threshold=settings.scan_confirm_threshold,
+            confirmation_applies=False,
+        )
     return picture, output
 
 
