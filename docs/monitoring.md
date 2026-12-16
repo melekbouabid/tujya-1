@@ -100,7 +100,7 @@ Model:
 | `tujya_inference_seconds` | histogram | `task`, `model`, `version` | model time of one photo: `detect`, `classify` (all the pills of the photo), `ocr` |
 | `tujya_prediction_confidence` | histogram | `task`, `model`, `version` | top-1 probability of the classifier, one observation per pill |
 | `tujya_scans_total` | counter | `route` | photos run through the models (`/api/scan`, `/predict`, `/predict/visualize`) |
-| `tujya_scan_confirmations_total` | counter | `route` | scans with a pill under the confirmation threshold (0.85): the app asks the user to pick from the top 5 |
+| `tujya_scan_confirmations_total` | counter | `route` | scans of the app (`/api/scan`) with a pill under the confirmation threshold (0.85): the app asks the user to pick from the top 5 (`/predict` asks nothing) |
 | `tujya_scan_refusals_total` | counter | `route` | photos refused as neither a pill nor a medicine box (off topic) |
 | `tujya_chat_answers_total` | counter | `model`, `version` | chat answers (LLM, prompt version) |
 | `tujya_chat_safety_refusals_total` | counter | `model`, `version` | answers refused by the safety step (dose question, no source) |
@@ -109,6 +109,10 @@ Model:
 | `tujya_drift_psi_drift_threshold`, `tujya_drift_psi_warning_threshold`, `tujya_drift_ks_alpha` | gauge | | thresholds of params.yaml, as loaded with the reference |
 | `tujya_drift_status` | gauge | | -1 no reference, 0 too few photos, 1 ok, 2 warning, 3 drift |
 | `tujya_drift_window_photos`, `tujya_drift_photos_seen` | gauge | | photos in the window, photos added since the start |
+
+The counters whose labels are known at start-up (the three scan routes, the LLM and its prompt
+version) start at 0: a series that first appears at 1 is invisible to `increase()`, and the
+first event after a restart would be missed by the dashboard.
 
 **Privacy.** No health data in a metric, a label or a log line: never the predicted class, a
 medicine or ingredient name, the photo or its file name, the question asked or the answer.
@@ -189,7 +193,7 @@ back in the `X-Request-ID` response header and is on every line of the request, 
   `model_version` (MLflow Registry), `model_sha256` (first 12 characters of the served file's
   sha256, as in `models.json`), `inference_ms`, `pills` (found), `confidence` (rounded to 2
   decimals: mean detector confidence for `detect`, the lowest top-1 probability of the photo for
-  `classify`), `needs_confirmation`;
+  `classify`), `needs_confirmation` (on `/api/scan`; `null` on `/predict`, which asks nothing);
 - every chat answer: one `chat` line with the LLM, the prompt version, `total_ms`, the number of
   citations and whether the safety step refused it.
 
