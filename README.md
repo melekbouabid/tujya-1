@@ -80,6 +80,7 @@ keeps the volumes.
 | http://localhost:6333/dashboard | Qdrant dashboard: indexed chunks and their metadata (the bare port only returns a JSON version string) |
 | http://localhost:8081 | Adminer: PostgreSQL in the browser (login below) |
 | http://localhost:8090 | Spark master UI (`docker compose --profile spark up -d`) |
+| http://localhost:4200 | Prefect: runs of the flows, their retries and schedules ([docs/orchestration.md](docs/orchestration.md)) |
 
 PostgreSQL login in Adminer: System `PostgreSQL`, Server `postgres`, Username `tujya`, Password: the value of `POSTGRES_PASSWORD` in `.env` (default `tujya`), Database `tujya` (app tables) or `mlflow` (MLflow tracking).
 
@@ -102,6 +103,7 @@ Demo accounts created on the first start: `user@gmail.com` / `user` and `admin@g
 | [Module 1: vision and MLOps](docs/module1/README.md) | data -> Kaggle + Optuna -> MLflow -> comparison -> champion -> ONNX -> API -> drift -> OCR; [results](docs/module1/results.md) |
 | [Module 2: AI engineering](docs/module2/README.md) | corpus -> chunking -> Qdrant -> retrieval -> rewriting -> reranking -> RAG chain -> agent and MCP -> evaluation; [results](docs/module2/results.md) |
 | [Data](docs/data.md) | sources, licences, counts before / after, cleaning, split without leakage, PySpark |
+| [Orchestration](docs/orchestration.md) | Prefect flows on top of DVC: schedules, retries, timeouts, failure hook, resume, drift alert |
 | [Key decisions](docs/decisions.md) | the main choices and the evidence behind them |
 
 ## Tests and checks
@@ -119,6 +121,19 @@ dvc status                                      # data and pipeline up to date
 The CI ([.github/workflows/](.github/workflows/)) runs the same checks and builds the Docker
 images without publishing them.
 
+## Orchestration (Prefect)
+
+DVC stays the source of truth of the pipeline; Prefect schedules it, retries what may succeed
+later and keeps the history of every run ([docs/orchestration.md](docs/orchestration.md)):
+
+```powershell
+docker compose up -d prefect                       # UI and API: http://localhost:4200
+$env:PREFECT_API_URL = "http://127.0.0.1:4200/api"
+python -m src.orchestration.serve                  # daily drift check, weekly DVC pipeline
+```
+
+![Runs of the flows in the Prefect UI](docs/screenshots/42-prefect-runs.jpg)
+
 ## Repository layout
 
 ```text
@@ -130,6 +145,7 @@ src/
   rag/              corpus, chunking, Qdrant index, retrieval, reranking, query rewriting
   agent/            LangGraph agent, tools, safety rules, MCP server
   evaluation/       retrieval and generation benchmarks, their result files
+  orchestration/    Prefect flows: DVC pipeline, drift check, retraining, served on a schedule
   utils/            MLflow helpers, Grad-CAM
 tests/              tests of src/
 config/             class tables, splits, search spaces, RAG grid, brand table

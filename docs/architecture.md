@@ -21,6 +21,8 @@ flowchart LR
   spark["spark-master / spark-worker<br/>:8090 / :8091<br/>(profile spark)"] -. "DVC stages" .-> data[("data/ (DVC)")]
   data --> init1
   data --> init2
+  pf["prefect<br/>:4200<br/>runs, schedules (UI + API)"] -. "flows on the host:<br/>dvc repro, GET /monitoring/drift" .-> data
+  pf -.-> be
 ```
 
 | Service | Image | Host address | Role |
@@ -35,6 +37,7 @@ flowchart LR
 | `pharma-init` | backend image | none | reloads the medicine tables from `data/processed/pharma`, then exits |
 | `rag-init` | backend image | none | pulls the Ollama models and indexes the corpus in Qdrant, then exits |
 | `spark-master`, `spark-worker` | [infra/spark](../infra/spark/) | http://localhost:8090, :8091 (job UI :4040) | PySpark jobs, only with `--profile spark` |
+| `prefect` | `prefecthq/prefect:3.9.8-python3.12` | http://localhost:4200 | orchestrator: stores and shows the runs of the flows (SQLite in the `prefect` volume); the flows run on the host with `python -m src.orchestration.serve` ([orchestration.md](orchestration.md)) |
 
 Both databases in the browser:
 
@@ -112,6 +115,7 @@ The same tools are exposed to any MCP client by [src/agent/mcp_server.py](../src
 | [src/rag](../src/rag/) | corpus, chunking, Qdrant index, retrieval, reranking, query rewriting | backend |
 | [src/agent](../src/agent/) | LangGraph agent, tools, safety rules, MCP server | backend |
 | [src/evaluation](../src/evaluation/) | retrieval and generation benchmarks | `.venv` |
+| [src/orchestration](../src/orchestration/) | Prefect flows calling `dvc repro`, the API and `src.models` ([orchestration.md](orchestration.md)) | `.venv`, on the host |
 | [backend/app](../backend/app/) | FastAPI application | `backend` container |
 | [frontend](../frontend/) | React application | `frontend` container |
 
