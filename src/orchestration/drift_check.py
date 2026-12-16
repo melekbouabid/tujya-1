@@ -2,8 +2,10 @@
 
 The API computes the drift (backend/app/drift.py, GET /monitoring/drift: KS test and PSI of
 eight statistics of the last scanned photos against the reference photos). This flow reads it,
-logs PSI and KS, and fails with `DriftDetected` when the largest PSI reaches `drift.psi_drift`
-of params.yaml. It never starts a retraining by itself: retraining_flow is started by a person.
+logs PSI and KS, and fails with `DriftDetected` when a statistic has a PSI of at least
+`drift.psi_drift` with a KS p-value below `drift.ks_alpha` (params.yaml): the API's own
+definition, so the flow and the Monitoring page never disagree. It never starts a retraining
+by itself: retraining_flow is started by a person.
 
 Run once: `python -m src.orchestration.drift_check` (served daily by src/orchestration/serve.py).
 """
@@ -88,15 +90,34 @@ def summarize(report: dict[str, Any]) -> DriftSummary:
     )
 
 
-def route_drift(summary: DriftSummary, psi_drift: float, psi_warning: float) -> Route:
-    """Decision of the flow, on the largest PSI against params.yaml `drift`."""
+def shifted(summary: DriftSummary, min_psi: float, ks_alpha: float) -> list[dict[str, Any]]:
+    """Statistics with a real shift: KS p-value below ks_alpha (the difference is not chance)
+    and PSI of at least min_psi (it is large enough to matter), largest PSI first.
+
+    PSI alone is noisy on a window of a few hundred photos, above all for a statistic with few
+    distinct values (megapixels: a handful of camera resolutions); the KS test filters that out.
+    """
+    found = [
+        f
+        for f in summary.features
+        if f.get("psi") is not None
+        and f.get("ks_pvalue") is not None
+        and f["psi"] >= min_psi
+        and f["ks_pvalue"] < ks_alpha
+    ]
+    return sorted(found, key=lambda f: f["psi"], reverse=True)
+
+
+def route_drift(summary: DriftSummary, thresholds: dict[str, Any]) -> Route:
+    """Decision of the flow, with the thresholds of params.yaml `drift`."""
     if summary.api_status == "unavailable":
         return "unavailable"  # the API has no reference file: nothing to compare with
     if summary.max_psi is None:
         return "insufficient"  # fewer scanned photos than drift.min_samples
-    if summary.max_psi >= psi_drift:
+    alpha = float(thresholds["ks_alpha"])
+    if shifted(summary, float(thresholds["psi_drift"]), alpha):
         return "drift"
-    if summary.max_psi >= psi_warning:
+    if shifted(summary, float(thresholds["psi_warning"]), alpha):
         return "warning"
     return "ok"
 
@@ -136,7 +157,7 @@ def drift_check_flow(api_url: str = API_URL) -> dict[str, Any]:
     logger = get_run_logger()
     thresholds = load_params()["drift"]
     summary = summarize(fetch_drift_report(api_url))
-    route = route_drift(summary, float(thresholds["psi_drift"]), float(thresholds["psi_warning"]))
+    route = route_drift(summary, thresholds)
     logger.info(
         "Drift %s: window %d photos, max PSI %s (%s), max KS %s, min KS p-value %s",
         route,
@@ -154,13 +175,19 @@ def drift_check_flow(api_url: str = API_URL) -> dict[str, Any]:
         logger.warning("Drift table not published as an artifact: %s", state.message)
 
     if route == "drift":
+        worst = shifted(summary, float(thresholds["psi_drift"]), float(thresholds["ks_alpha"]))
+        names = ", ".join(f"'{f['feature']}' PSI {f['psi']:.3f}" for f in worst)
         raise DriftDetected(
-            f"DATA DRIFT: PSI {summary.max_psi:.3f} on '{summary.max_psi_feature}' >= "
-            f"psi_drift {thresholds['psi_drift']} (params.yaml). Check the scanned photos, then "
+            f"DATA DRIFT on {names}: PSI >= psi_drift {thresholds['psi_drift']} and KS p-value "
+            f"< ks_alpha {thresholds['ks_alpha']} (params.yaml). Check the scanned photos, then "
             "start retraining_flow if the models must adapt."
         )
     if route == "warning":
-        logger.warning("Moderate shift: PSI >= psi_warning %s", thresholds["psi_warning"])
+        logger.warning(
+            "Moderate shift: PSI >= psi_warning %s with KS p-value < ks_alpha %s",
+            thresholds["psi_warning"],
+            thresholds["ks_alpha"],
+        )
     return {"route": route, **asdict(summary)}
 
 

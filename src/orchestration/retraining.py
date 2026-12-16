@@ -172,11 +172,7 @@ def retraining_flow(
     route = "unknown"
     if drift_state.is_completed():
         thresholds = load_params()["drift"]
-        route = route_drift(
-            summarize(drift_state.result()),
-            float(thresholds["psi_drift"]),
-            float(thresholds["psi_warning"]),
-        )
+        route = route_drift(summarize(drift_state.result()), thresholds)
     logger.info("Drift before retraining: %s", route)
     if require_drift and route not in ("drift", "warning"):
         return Completed(message=f"No retraining: drift is '{route}' and require_drift is set.")
