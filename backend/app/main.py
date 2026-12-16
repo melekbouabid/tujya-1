@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import sessionmaker
 
 from app.accounts import seed_accounts, warn_about_default_password
@@ -17,6 +18,8 @@ from app.db import Base, make_engine
 from app.drift import DriftMonitor
 from app.inference import ScannerHolder
 from app.limits import BodySizeLimit
+from app.logs import configure_logging
+from app.metrics import Metrics, ObserveRequests
 from app.reports import signing_key
 from app.routers import (
     admin,
@@ -46,6 +49,7 @@ DESCRIPTION = (
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+    configure_logging(settings.log_level, settings.log_format)
     engine = make_engine(settings.database_url)
     session_factory = sessionmaker(engine, expire_on_commit=False)
     # Medicine tables: their own database (PostgreSQL in docker compose), read only here.
@@ -112,8 +116,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.agents = AgentHolder(
         settings, pharma_engine, app.state.scanner, toxicity=app.state.toxicity
     )
+
+    # Prometheus metrics (app/metrics.py); the drift gauges read app.state.drift at each
+    # scrape, and the model info only reports models already loaded (no load for a scrape).
+    def served_manifest() -> dict[str, Any] | None:
+        scanner = app.state.scanner.peek()
+        return scanner.manifest if scanner is not None else None
+
+    app.state.metrics = metrics = Metrics(
+        app.version, drift=lambda: getattr(app.state, "drift", None), manifest=served_manifest
+    )
     # Refuse an oversized upload from its Content-Length, before the body is read.
     app.add_middleware(BodySizeLimit, max_bytes=settings.scan_max_bytes + 64 * 1024)
+    # Outermost: request id, request metrics and the "request" log line of every answer,
+    # the 413 of BodySizeLimit included.
+    app.add_middleware(ObserveRequests, metrics=metrics)
 
     app.include_router(auth.router)
     app.include_router(admin.router)
@@ -134,6 +151,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/health", tags=["health"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    # No sign-in, like /health: Prometheus scrapes it from the private Docker network
+    # (http://backend:8000/metrics), and the host port 8000 is bound to 127.0.0.1 only
+    # (docker-compose.yml), so nothing outside this machine reaches it. The web app's nginx
+    # does not forward /metrics (frontend/nginx.conf): it is not on the 8080 site either.
+    # Aggregate numbers only, never health data (PRIVACY in app/metrics.py).
+    @app.get(
+        "/metrics",
+        tags=["monitoring"],
+        summary="Prometheus metrics: API, process, models and drift (text exposition format)",
+        response_class=Response,
+        responses={200: {"content": {"text/plain": {}}}},
+    )
+    def prometheus_metrics() -> Response:
+        return metrics.exposition()
 
     return app
 
