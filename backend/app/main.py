@@ -129,6 +129,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.metrics = metrics = Metrics(
         app.version, drift=lambda: getattr(app.state, "drift", None), manifest=served_manifest
     )
+    metrics.start_at_zero(
+        ("/api/scan", "/predict", "/predict/visualize"),
+        settings.llm_model,
+        settings.llm_prompt_version,
+    )
     # Refuse an oversized upload from its Content-Length, before the body is read.
     app.add_middleware(BodySizeLimit, max_bytes=settings.scan_max_bytes + 64 * 1024)
     # Outermost: request id, request metrics and the "request" log line of every answer,

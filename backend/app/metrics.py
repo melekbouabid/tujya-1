@@ -240,6 +240,20 @@ class Metrics:
         build.labels(api_version).set(1)
         registry.register(StateCollector(drift, manifest))
 
+    def start_at_zero(self, scan_routes: Iterable[str], chat_model: str, chat_version: str) -> None:
+        """Create the label sets known at start-up with the value 0.
+
+        A counter series that first appears with the value 1 is invisible to `increase()` and
+        `rate()` (Prometheus has no earlier sample), so the first scan, confirmation or
+        refusal after a start would not be counted on the dashboard.
+        """
+        for route in scan_routes:
+            self.scans.labels(route)
+            self.refusals.labels(route)
+        self.confirmations.labels("/api/scan")  # only the app asks for a confirmation
+        self.chat_answers.labels(chat_model, chat_version)
+        self.chat_refusals.labels(chat_model, chat_version)
+
     def exposition(self) -> Response:
         return Response(generate_latest(self.registry), media_type=CONTENT_TYPE_LATEST)
 
