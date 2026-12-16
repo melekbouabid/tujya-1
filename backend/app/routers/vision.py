@@ -152,6 +152,7 @@ def model_metadata(
         precision=str(entry.get("precision", "fp32")),
         variant_of=entry.get("variant_of"),
         run_id=entry.get("run_id"),
+        sha256=entry.get("sha256"),
         input_size=size,
         metrics={k: float(v) for k, v in (entry.get("metrics") or {}).items()},
         classes=classes,
