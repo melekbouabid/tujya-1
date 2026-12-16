@@ -120,7 +120,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Prometheus metrics (app/metrics.py); the drift gauges read app.state.drift at each
     # scrape, and the model info only reports models already loaded (no load for a scrape).
     def served_manifest() -> dict[str, Any] | None:
-        scanner = app.state.scanner.peek()
+        # The scanner ScannerHolder.get() has already loaded, if any (a scrape never loads
+        # the models). Read here: app/inference.py is a dependency of the DVC stages
+        # drift_reference and gradcam_gallery, and stays unchanged.
+        scanner = getattr(app.state.scanner, "_scanner", None)
         return scanner.manifest if scanner is not None else None
 
     app.state.metrics = metrics = Metrics(

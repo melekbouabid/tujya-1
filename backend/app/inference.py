@@ -261,10 +261,6 @@ class ScannerHolder:
         self._scanner: PillScanner | None = None
         self._lock = threading.Lock()
 
-    def peek(self) -> PillScanner | None:
-        """The scanner if it is already loaded, without loading it (metrics, app/metrics.py)."""
-        return self._scanner
-
     def get(self) -> PillScanner:
         with self._lock:
             if self._scanner is None:
