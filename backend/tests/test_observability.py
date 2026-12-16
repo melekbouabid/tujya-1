@@ -184,6 +184,34 @@ def test_predict_routes_have_their_own_label(
     assert value(found, "tujya_http_requests_total", route="/predict", code="200") == 1
 
 
+def test_counters_start_at_zero_so_the_first_event_counts(
+    app: FastAPI, anonymous: TestClient
+) -> None:
+    """A series that appears at 1 is invisible to increase(): the known ones start at 0."""
+    found = samples(anonymous)
+    for route in ("/api/scan", "/predict", "/predict/visualize"):
+        assert ("tujya_scans_total", (("route", route),)) in found
+        assert value(found, "tujya_scans_total", route=route) == 0
+    assert value(found, "tujya_scan_confirmations_total", route="/api/scan") == 0
+    assert ("tujya_scan_confirmations_total", (("route", "/api/scan"),)) in found
+    settings = app.state.settings
+    chat = {"model": settings.llm_model, "version": settings.llm_prompt_version}
+    assert ("tujya_chat_answers_total", tuple(sorted(chat.items()))) in found
+    assert ("tujya_chat_safety_refusals_total", tuple(sorted(chat.items()))) in found
+
+
+def test_the_course_routes_never_count_a_confirmation(
+    app: FastAPI, anonymous: TestClient, models: Path
+) -> None:
+    """/predict returns the top-5 and asks nothing, whatever the threshold."""
+    app.state.settings = app.state.settings.model_copy(update={"scan_confirm_threshold": 0.9999})
+    files = {"image": ("a.png", photo(), "image/png")}
+    assert anonymous.post("/predict", files=files).status_code == 200
+    found = samples(anonymous)
+    assert value(found, "tujya_scans_total", route="/predict") == 1
+    assert ("tujya_scan_confirmations_total", (("route", "/predict"),)) not in found
+
+
 def test_errors_keep_the_route_template(user: TestClient, models: Path) -> None:
     # The medicine tables are not loaded: the scan answers 503 after routing.
     response = user.post("/api/scan", files={"image": ("a.png", photo(), "image/png")})
