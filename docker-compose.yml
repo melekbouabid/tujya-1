@@ -9,6 +9,9 @@
 #   http://localhost:8081        Adminer: PostgreSQL in the browser (server `postgres`)
 #   http://localhost:11434       Ollama (local LLM and embeddings, GPU if available)
 #   http://localhost:4200        Prefect UI: runs of the flows (docs/orchestration.md)
+#   http://localhost:9090        Prometheus: metrics and alerts (docs/monitoring.md)
+#   http://localhost:3000        Grafana: the "Tujya" dashboard (anonymous viewer)
+#   http://localhost:5001        local Docker registry of the app images (docs/delivery.md)
 #
 #   docker compose down          # keeps the volumes; `down -v` deletes them
 #
@@ -25,7 +28,10 @@
 #
 # Credentials are development defaults; override them in the shell or in a compose
 # `.env` file (POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, POSTGRES_PORT, MLFLOW_PORT,
-# ADMINER_PORT, PREFECT_PORT, BACKEND_IMAGE, FRONTEND_IMAGE). The project name (containers, volumes, image names) is
+# ADMINER_PORT, PREFECT_PORT, PROMETHEUS_PORT, GRAFANA_PORT, GRAFANA_ADMIN_PASSWORD,
+# REGISTRY_PORT, BACKEND_IMAGE, FRONTEND_IMAGE).
+# Environments (docs/delivery.md): infra/compose/docker-compose.{dev,staging,prod}.yml are
+# laid over this file with `-f`. The project name (containers, volumes, image names) is
 # COMPOSE_PROJECT_NAME (.env, see .env.example).
 
 services:
@@ -85,6 +91,10 @@ services:
       # fastembed models (Qdrant/bm25, rerankers), downloaded once.
       TUJYA_RAG_MODEL_CACHE_DIR: /tujya/cache/fastembed
       TUJYA_LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+      # Structured logs (backend/app/logs.py): one JSON object per line on stdout, with the
+      # request id; the dev overlay switches to readable text and DEBUG.
+      TUJYA_LOG_FORMAT: json
+      TUJYA_LOG_LEVEL: INFO
     volumes: &backend-mounts
       # The image keeps the repository layout under /tujya: these are the default paths.
       - ./config:/tujya/config:ro
@@ -231,6 +241,87 @@ services:
       start_period: 20s
     restart: unless-stopped
 
+  # Monitoring of the system (docs/monitoring.md): Prometheus scrapes the API's /metrics
+  # (no sign-in: it is only reachable on this private network and on 127.0.0.1) every 15 s,
+  # and evaluates the alert rules (drift, API down): http://localhost:9090/alerts.
+  # Configuration and rules are versioned in infra/prometheus; the time series live in the
+  # `prometheus` volume, kept 15 days (PROMETHEUS_RETENTION).
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./infra/prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Dashboards (http://localhost:3000): the Prometheus datasource and the "Tujya" dashboard
+  # are provisioned from infra/grafana (nothing is set up by hand in the UI). Anonymous
+  # access with the Viewer role, for the demo: the port is bound to 127.0.0.1, so only this
+  # machine reaches it. The admin account (GRAFANA_ADMIN_PASSWORD, development default) is
+  # only needed to explore; the provisioned dashboard cannot be overwritten from the UI.
+  grafana:
+    image: grafana/grafana:13.4.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/tujya.json
+      GF_SERVER_ROOT_URL: http://localhost:${GRAFANA_PORT:-3000}/
+      # Nothing leaves the machine: no usage report, no update or news check.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Local Docker registry of the app images (docs/delivery.md): tools/push_images.sh builds,
+  # tags (Git version and `latest`) and pushes the backend and frontend images here; staging
+  # and prod (infra/compose) pull them by their version tag, and a rollback restarts on the
+  # previous tag. Images in the `registry` volume. Its metrics are on a debug port that only
+  # Prometheus reaches (not published).
+  registry:
+    image: registry:2.8.3
+    environment:
+      REGISTRY_HTTP_DEBUG_ADDR: ":5002"
+      REGISTRY_HTTP_DEBUG_PROMETHEUS_ENABLED: "true"
+      REGISTRY_HTTP_DEBUG_PROMETHEUS_PATH: /metrics
+    ports:
+      - "127.0.0.1:${REGISTRY_PORT:-5001}:5000"
+    volumes:
+      - registry:/var/lib/registry
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5000/v2/"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
   # Big Data: a Spark standalone cluster, one master and
   # one worker, for the PySpark jobs of src/data/spark (C3PI index, quality, split,
   # augmentation, RAG corpus). Not part of the app: it starts only with its profile,
@@ -279,3 +370,6 @@ volumes:
   qdrant:
   fastembed:
   prefect:
+  prometheus:
+  grafana:
+  registry:
