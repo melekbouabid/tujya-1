@@ -113,6 +113,11 @@ class Settings(BaseSettings):
     session_hours: int = 12
     cookie_secure: bool = False  # set to true as soon as the site is served over HTTPS
 
+    # Logs of the API on standard output (app/logs.py): "json" (one object per line, with the
+    # request id; docker-compose.yml, staging and prod) or "text" (readable, the dev overlay).
+    log_format: Literal["json", "text"] = "json"
+    log_level: str = "INFO"
+
     # Activity log of the admin pages (app/activity.py): events older than this are deleted
     # at start-up; 0 keeps everything.
     activity_retention_days: int = 180
