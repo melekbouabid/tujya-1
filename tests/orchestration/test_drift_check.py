@@ -33,24 +33,48 @@ def report(*psis: float | None, status: str = "ok", window: int = 120) -> dict[s
     }
 
 
-def summary(max_psi: float | None, api_status: str = "ok") -> DriftSummary:
-    return DriftSummary(api_status, 100, max_psi, "brightness", 0.2, 0.01)
+THRESHOLDS = {"psi_drift": 0.25, "psi_warning": 0.1, "ks_alpha": 0.01}
+
+
+def summary(
+    psi: float | None, pvalue: float | None = 0.001, api_status: str = "ok"
+) -> DriftSummary:
+    features = [feature("brightness", psi, pvalue)]
+    return DriftSummary(api_status, 100, psi, "brightness", 0.2, pvalue, features)
 
 
 @pytest.mark.parametrize(
-    ("max_psi", "api_status", "expected"),
+    ("psi", "pvalue", "api_status", "expected"),
     [
-        (0.02, "ok", "ok"),
-        (0.10, "warning", "warning"),  # psi_warning reached
-        (0.249, "warning", "warning"),
-        (0.25, "drift", "drift"),  # psi_drift reached: alert
-        (0.80, "drift", "drift"),
-        (None, "insufficient", "insufficient"),  # fewer photos than min_samples
-        (None, "unavailable", "unavailable"),  # the API has no reference file
+        (0.02, 0.001, "ok", "ok"),
+        (0.10, 0.001, "warning", "warning"),  # psi_warning reached, significant KS
+        (0.249, 0.001, "warning", "warning"),
+        (0.25, 0.001, "drift", "drift"),  # psi_drift reached, significant KS: alert
+        (0.80, 0.001, "drift", "drift"),
+        # A large PSI that the KS test does not confirm is noise (a real window of camera
+        # photos: megapixels PSI 0.309, few distinct values): no alert, like the API.
+        (0.309, 0.2, "ok", "ok"),
+        (0.15, 0.05, "ok", "ok"),
+        (None, None, "insufficient", "insufficient"),  # fewer photos than min_samples
+        (None, None, "unavailable", "unavailable"),  # the API has no reference file
     ],
 )
-def test_route_drift(max_psi: float | None, api_status: str, expected: str) -> None:
-    assert route_drift(summary(max_psi, api_status), psi_drift=0.25, psi_warning=0.1) == expected
+def test_route_drift(
+    psi: float | None, pvalue: float | None, api_status: str, expected: str
+) -> None:
+    assert route_drift(summary(psi, pvalue, api_status), THRESHOLDS) == expected
+
+
+def test_route_drift_uses_the_most_shifted_significant_statistic() -> None:
+    found = summarize(
+        {
+            "status": "drift",
+            "window_size": 200,
+            "features": [feature("megapixels", 0.9, pvalue=0.3), feature("sharpness", 0.4)],
+        }
+    )
+    assert route_drift(found, THRESHOLDS) == "drift"
+    assert [f["feature"] for f in drift_check.shifted(found, 0.25, 0.01)] == ["sharpness"]
 
 
 def test_summarize_keeps_the_largest_psi_and_smallest_pvalue() -> None:
@@ -105,7 +129,8 @@ def test_flow_fails_with_a_clear_alert_on_drift(
     assert state.is_failed()
     error = state.result(raise_on_failure=False)
     assert isinstance(error, DriftDetected)
-    assert "PSI 0.400" in str(error) and "psi_drift 0.25" in str(error)
+    assert "'stat_1' PSI 0.400" in str(error)
+    assert "psi_drift 0.25" in str(error) and "ks_alpha 0.01" in str(error)
     # The on_failure hook wrote a readable summary of the failure.
     (written,) = failure_dir.glob("*drift-check*.md")
     assert "DriftDetected" in written.read_text(encoding="utf-8")
