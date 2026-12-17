@@ -729,6 +729,8 @@ export const api = {
   /** Data drift of the recent scans against the reference photos (no sign-in needed). */
   drift: (signal?: AbortSignal) =>
     request<DriftReport>("GET", "/monitoring/drift", { signal, root: true, anonymous: true }),
+  /** Administrators: empty the drift window (kept in memory on the server; 204). */
+  resetDrift: () => request<void>("POST", "/monitoring/drift/reset", { root: true }),
   /** A demo photo as a file, to send it to the scan like an upload. */
   demoImage: async (image: DemoImage): Promise<Blob> => {
     const response = await fetch(image.url, { credentials: "same-origin" });
