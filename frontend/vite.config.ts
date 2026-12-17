@@ -8,7 +8,8 @@ import { defineConfig } from "vitest/config";
 // drift report (/monitoring/drift; /monitoring itself is a page of the app) are forwarded to
 // FastAPI. Same origin means the session cookie just works and the API needs no
 // CORS setup. nginx.conf does the same in production.
-// Tailwind CSS v4 through its Vite plugin; Vitest runs src/**/*.test.ts(x) in Node.
+// Tailwind CSS v4 through its Vite plugin; Vitest runs src/**/*.test.ts(x) in Node, and a
+// test file that needs a DOM asks for jsdom (`// @vitest-environment jsdom` on its first line).
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "VITE_");
   const target = env.VITE_API_TARGET ?? "http://127.0.0.1:8000";
