@@ -604,6 +604,12 @@ const fr: Messages = {
     title: "Suivi",
     lead: "Les photos scannées récemment ressemblent-elles encore à celles sur lesquelles les modèles ont été entraînés ? Chaque statistique est comparée à des photos de référence du même type (test de Kolmogorov-Smirnov et indice de stabilité de population).",
     refresh: "Actualiser",
+    reset: "Réinitialiser la fenêtre",
+    resetTitle: "Réinitialiser la fenêtre de dérive ?",
+    resetText:
+      "La fenêtre des photos récentes est vidée : les tests repartent de 0 photo et ne disent rien tant que de nouveaux scans ne sont pas arrivés. Les photos de référence, les modèles et les scans eux-mêmes ne changent pas.",
+    resetDone: "Fenêtre de dérive réinitialisée : elle repart de 0 photo.",
+    resetFailed: (detail) => `La fenêtre n'a pas été réinitialisée : ${detail}`,
     loading: "Chargement du rapport de dérive",
     drift: (features) =>
       `Dérive des données : les photos récentes diffèrent des photos de référence (${features}). La confiance affichée pour un comprimé est moins fiable ; reprenez la photo sous une bonne lumière, nette, sur un fond uni.`,

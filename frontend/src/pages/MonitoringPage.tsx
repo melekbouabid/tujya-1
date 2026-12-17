@@ -1,11 +1,15 @@
-import { api, type DriftFeature, type DriftReport } from "../services/api";
+import { useEffect, useState } from "react";
+import { api, errorMessage, type DriftFeature, type DriftReport } from "../services/api";
+import { useAuth } from "../services/auth";
 import { useQuery } from "../hooks";
-import { Alert, Badge, Spinner, formatNumber } from "../components";
+import { Alert, Badge, Modal, Spinner, formatNumber } from "../components";
 import { Icon } from "../components/icons";
 import { driftStatusLabel, driftTone, formatStat } from "../lib/drift";
 import { useT } from "../i18n";
 
 // Data drift of the scanned photos against the reference photos (GET /monitoring/drift).
+// Administrators can also empty the window (POST /monitoring/drift/reset); the API checks
+// the role again, the button only spares the others a request that would be refused.
 
 function Summary({ report }: { report: DriftReport }) {
   const m = useT().monitoring;
@@ -52,10 +56,60 @@ function FeatureRow({ feature }: { feature: DriftFeature }) {
   );
 }
 
+/** Asks before emptying the window; the error of a refused or failed request stays here. */
+function ResetDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const t = useT();
+  const m = t.monitoring;
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const reset = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await api.resetDrift();
+      onDone();
+    } catch (failure) {
+      setProblem(m.resetFailed(errorMessage(failure)));
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={m.resetTitle} onClose={onClose}>
+      <p>{m.resetText}</p>
+      {problem && <Alert>{problem}</Alert>}
+      <div className="form-actions">
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
+          {t.common.cancel}
+        </button>
+        <button type="button" className="btn btn-danger" disabled={busy} onClick={reset}>
+          {busy && <span className="btn-spinner" aria-hidden="true" />}
+          {busy ? t.common.pleaseWait : m.reset}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export default function MonitoringPage() {
   const drift = useQuery((signal) => api.drift(signal), []);
   const report = drift.data;
   const m = useT().monitoring;
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
+  const [confirming, setConfirming] = useState(false);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (!done) return;
+    const timer = window.setTimeout(() => setDone(false), 6000);
+    return () => window.clearTimeout(timer);
+  }, [done]);
+
+  const afterReset = () => {
+    setConfirming(false);
+    setDone(true);
+    drift.reload();
+  };
   return (
     <>
       <header className="page-header">
@@ -68,11 +122,21 @@ export default function MonitoringPage() {
             <p className="muted">{m.lead}</p>
           </div>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={drift.reload}>
-          {m.refresh}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-secondary" onClick={drift.reload}>
+            {m.refresh}
+          </button>
+          {isAdmin && (
+            <button type="button" className="btn btn-secondary" onClick={() => setConfirming(true)}>
+              <Icon name="trash" />
+              {m.reset}
+            </button>
+          )}
+        </div>
       </header>
 
+      {confirming && <ResetDialog onClose={() => setConfirming(false)} onDone={afterReset} />}
+      {done && <Alert kind="success">{m.resetDone}</Alert>}
       {drift.error && <Alert>{drift.error}</Alert>}
       {!report && drift.loading && <Spinner label={m.loading} />}
       {report && report.status === "drift" && <Alert>{m.drift(report.drifted.join(", "))}</Alert>}
