@@ -117,7 +117,7 @@ asks the user to confirm the pill. Grad-CAM pictures of the demo gallery are pre
 Each scanned photo adds eight numbers to a sliding window (never the image); the window is
 compared with the reference photos by a Kolmogorov-Smirnov test and the PSI.
 
-![Monitoring page](../screenshots/30-monitoring-drift.jpg)
+![Monitoring page in drift, signed in as administrator: Reset window (administrators only) empties the window after a confirmation](../screenshots/30-monitoring-drift.jpg)
 
 ## 9. Medicine boxes and OCR
 
