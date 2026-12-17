@@ -603,6 +603,12 @@ const en = {
     title: "Monitoring",
     lead: "Do the photos scanned recently still look like the photos the models were trained on? Each statistic is compared with reference photos of the same kind (Kolmogorov-Smirnov test and population stability index).",
     refresh: "Refresh",
+    reset: "Reset window",
+    resetTitle: "Reset the drift window?",
+    resetText:
+      "The window of recent photos is emptied: the tests start again from 0 photos and say nothing until enough new scans arrive. The reference photos, the models and the scans themselves are not changed.",
+    resetDone: "Drift window reset: it starts again from 0 photos.",
+    resetFailed: (detail: string) => `The window was not reset: ${detail}`,
     loading: "Loading the drift report",
     drift: (features: string) =>
       `Data drift: the recent photos differ from the reference photos (${features}). The confidence shown for a pill is less reliable; retake the photo in good light, sharp, on a plain background.`,

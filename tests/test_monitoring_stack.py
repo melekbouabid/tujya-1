@@ -123,6 +123,17 @@ def test_nginx_does_not_forward_metrics() -> None:
     assert "/metrics" not in nginx
 
 
+def test_nginx_forwards_the_drift_routes_of_the_monitoring_page() -> None:
+    """The report and the Reset window button both reach the API; /monitoring stays the app."""
+    nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+    for route in ("/monitoring/drift", "/monitoring/drift/reset"):
+        block = re.search(r"location = " + re.escape(route) + r" \{([^}]*)\}", nginx)
+        assert block is not None, route
+        assert "proxy_pass http://backend:8000;" in block.group(1), route
+    assert "location /monitoring" not in nginx
+    assert "location = /monitoring {" not in nginx
+
+
 # --- Prometheus --------------------------------------------------------------------------------
 
 

@@ -157,7 +157,8 @@ docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus:ro" --entrypoint promt
 $env:PYTHONPATH = "backend;."
 python -m src.data.drift_demo --api http://127.0.0.1:8000 --only dark   # window -> drift
 # Prometheus: DataDriftDetected pending (yellow), firing (red) after 5 minutes
-# then, as administrator: Monitoring page > Reset, or POST /monitoring/drift/reset
+# then, as administrator: Monitoring page > Reset window (asks first), or POST /monitoring/drift/reset
+# (the window is in memory: a restart of the backend empties it too)
 ```
 
 ![Alerts of Prometheus, the drift alert firing](screenshots/47-prometheus-alerts.jpg)
@@ -228,7 +229,7 @@ question. A real scan (log of the backend container):
 | Prometheus alerts | http://localhost:9090/alerts | the two rules; after the dark demo, `DataDriftDetected` pending then firing with `statistic="brightness"` |
 | Grafana | http://localhost:3000 | the Tujya dashboard: traffic, p50 / p95, inference per model version, confirmation rate, PSI above its dashed threshold |
 | Logs | `docker compose logs -f backend` | the `prediction` lines of a scan and their common `request_id`, also in the response header |
-| Drift report | http://localhost:8080/monitoring (or `GET /monitoring/drift`) | the same PSI and KS values as the gauges |
+| Drift report | http://localhost:8080/monitoring (or `GET /monitoring/drift`) | the same PSI and KS values as the gauges; signed in as administrator, *Reset window* empties the window (0 / 200) |
 
 The admin dashboard of the app links to Prometheus, Grafana, Prefect and the registry (section
 *Tools*).

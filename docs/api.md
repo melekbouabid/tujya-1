@@ -83,7 +83,7 @@ Sign in with `POST /api/auth/login` (session cookie). The routes below need it u
 | `/api/auth/*`, `/api/users/{id}/{photo,signature}` | sign-up, sign-in, profile, password, profile photo and signature |
 | `/api/my/medicines`, `/api/my/reports`, `POST /api/shared` | saved medicines, saved reports and their share links (a shared report is read without account) |
 | `/api/admin/*` | administrator: accounts, statistics, activity log, usage, CSV exports |
-| `POST /monitoring/drift/reset` | administrator: empty the drift window |
+| `POST /monitoring/drift/reset` | administrator: empty the drift window (204); the *Reset window* button of the Monitoring page calls it |
 | `GET /api/health` | liveness probe of Docker Compose (no account) |
 
 Example of a cited chat answer (`POST /api/chat`, `{"question": "Does warfarin interact with
