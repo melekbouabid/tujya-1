@@ -182,8 +182,13 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
-          # A manual run, or the first push of a branch, has no range to check.
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then exit 0; fi
+          # A manual run has no range to check.
+          if [ -z "$BASE" ]; then exit 0; fi
+          # The first push of a branch has no "before": check the commits since it left main,
+          # so a bad message is caught on the branch and not after the merge into main.
+          if [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            BASE=$(git merge-base origin/main "$HEAD")
+          fi
           status=0
           for sha in $(git rev-list --no-merges "$BASE..$HEAD"); do
             git log -1 --format=%B "$sha" > "$RUNNER_TEMP/message"
